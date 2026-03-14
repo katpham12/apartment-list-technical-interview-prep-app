@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Apartment List SQL Prep</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #ffffff; --bg2: #f7f7f6; --bg3: #f0efea;
+  --bg-info: #e6f1fb; --bg-success: #e1f5ee; --bg-warn: #faeeda; --bg-danger: #fcebeb;
+  --text: #1a1a18; --text2: #5f5e5a; --text3: #888780;
+  --text-info: #185fa5; --text-success: #0f6e56; --text-warn: #854f0b; --text-danger: #a32d2d;
+  --border: rgba(0,0,0,0.12); --border2: rgba(0,0,0,0.22);
+  --green: #1d9e75; --green-border: #5dcaa5;
+  --blue: #378add;
+  --r: 8px; --rl: 12px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1e1e1c; --bg2: #2a2a28; --bg3: #333330;
+    --bg-info: #0c447c; --bg-success: #085041; --bg-warn: #633806; --bg-danger: #791f1f;
+    --text: #f0efea; --text2: #b4b2a9; --text3: #888780;
+    --text-info: #85b7eb; --text-success: #9fe1cb; --text-warn: #fac775; --text-danger: #f7c1c1;
+    --border: rgba(255,255,255,0.12); --border2: rgba(255,255,255,0.22);
+    --green: #1d9e75; --green-border: #085041; --blue: #378add;
+  }
+}
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); font-size: 15px; line-height: 1.6; min-height: 100vh; }
+.layout { display: flex; min-height: 100vh; }
+.sidebar { width: 210px; flex-shrink: 0; border-right: 0.5px solid var(--border); padding: 1.5rem 1rem; position: sticky; top: 0; height: 100vh; overflow-y: auto; background: var(--bg2); }
+.sidebar-logo { font-size: 12px; font-weight: 500; color: var(--text3); margin-bottom: 1.25rem; padding-bottom: 1rem; border-bottom: 0.5px solid var(--border); letter-spacing: 0.05em; text-transform: uppercase; }
+.nav-section { font-size: 11px; font-weight: 500; color: var(--text3); text-transform: uppercase; letter-spacing: 0.06em; padding: 0 10px; margin: 1rem 0 4px; }
+.nav-item { display: flex; align-items: center; justify-content: space-between; padding: 7px 10px; border-radius: var(--r); cursor: pointer; font-size: 13px; color: var(--text2); margin-bottom: 1px; transition: all 0.15s; border: none; background: transparent; width: 100%; text-align: left; }
+.nav-item:hover { background: var(--bg); color: var(--text); }
+.nav-item.active { background: var(--bg-info); color: var(--text-info); font-weight: 500; }
+.nav-item.active-static { background: var(--bg3); color: var(--text); font-weight: 500; }
+.nav-count { font-size: 11px; background: var(--border); padding: 2px 6px; border-radius: 10px; color: var(--text3); }
+.nav-item.active .nav-count { background: rgba(56,138,221,0.18); color: var(--text-info); }
+.main { flex: 1; padding: 2rem; max-width: 800px; }
+.page-header { margin-bottom: 1.5rem; padding-bottom: 1.25rem; border-bottom: 0.5px solid var(--border); }
+.page-title { font-size: 20px; font-weight: 500; margin-bottom: 4px; }
+.page-sub { font-size: 13px; color: var(--text2); }
+.schema-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 1.5rem; }
+.schema-table { border: 0.5px solid var(--border); border-radius: var(--r); overflow: hidden; }
+.schema-head { padding: 7px 10px; font-size: 12px; font-weight: 500; background: var(--bg-info); color: var(--text-info); }
+.schema-field { padding: 4px 10px; font-size: 12px; font-family: 'SF Mono','Monaco','Consolas',monospace; color: var(--text2); border-top: 0.5px solid var(--border); }
+.schema-field.key { color: var(--text); font-weight: 500; }
+.progress-row { display: flex; gap: 5px; margin-bottom: 1.25rem; flex-wrap: wrap; }
+.prog-dot { height: 5px; flex: 1; min-width: 18px; border-radius: 3px; background: var(--border); transition: background 0.3s; }
+.prog-dot.done { background: var(--green); }
+.prog-dot.active { background: var(--blue); }
+.qcard { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--rl); padding: 1.25rem; margin-bottom: 1rem; }
+.q-label { font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text3); margin-bottom: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.b-easy { background: var(--bg-success); color: var(--text-success); }
+.b-med { background: var(--bg-warn); color: var(--text-warn); }
+.b-hard { background: var(--bg-danger); color: var(--text-danger); }
+.q-text { font-size: 15px; color: var(--text); line-height: 1.55; margin-bottom: 1rem; }
+.hint-box { display: none; font-size: 13px; color: var(--text2); background: var(--bg2); padding: 10px 12px; border-radius: var(--r); margin-bottom: 12px; border-left: 2px solid var(--border2); }
+.hint-box.open { display: block; }
+.answer-box { width: 100%; font-family: 'SF Mono','Monaco','Consolas',monospace; font-size: 13px; padding: 12px; border: 0.5px solid var(--border2); border-radius: var(--r); background: var(--bg2); color: var(--text); resize: vertical; min-height: 110px; line-height: 1.6; outline: none; transition: border-color 0.15s; }
+.answer-box:focus { border-color: var(--blue); }
+.solution-block { display: none; background: var(--bg2); border-left: 2px solid var(--green-border); border-radius: 0 var(--r) var(--r) 0; padding: 12px 16px; margin-top: 12px; }
+.solution-block.open { display: block; }
+.solution-block pre { font-family: 'SF Mono','Monaco','Consolas',monospace; font-size: 13px; color: var(--text); white-space: pre-wrap; line-height: 1.7; }
+.sol-why { font-size: 13px; color: var(--text2); margin-top: 10px; padding-top: 10px; border-top: 0.5px solid var(--border); line-height: 1.5; }
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.btn { padding: 7px 14px; border-radius: var(--r); font-size: 13px; cursor: pointer; border: 0.5px solid var(--border2); background: transparent; color: var(--text2); transition: all 0.15s; font-family: inherit; }
+.btn:hover { background: var(--bg2); color: var(--text); }
+.btn:active { transform: scale(0.98); }
+.btn.done-btn { background: var(--bg-success); color: var(--text-success); border-color: var(--green-border); }
+.nav-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 1rem; }
+.nav-counter { font-size: 13px; color: var(--text3); }
+.btn-next { padding: 8px 20px; border-radius: var(--r); font-size: 13px; cursor: pointer; border: 0.5px solid var(--border2); background: var(--bg-info); color: var(--text-info); font-weight: 500; transition: all 0.15s; font-family: inherit; }
+.btn-next:hover { opacity: 0.85; }
+.btn-next:disabled { opacity: 0.35; cursor: not-allowed; }
+.threecs-panel { margin-top: 1.25rem; border: 0.5px solid var(--border); border-radius: var(--rl); overflow: hidden; }
+.threecs-header { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; background: var(--bg2); cursor: pointer; border: none; width: 100%; text-align: left; font-family: inherit; }
+.threecs-title { font-size: 13px; font-weight: 500; color: var(--text); display: flex; align-items: center; gap: 8px; }
+.tc-tag { font-size: 11px; background: var(--bg3); color: var(--text3); padding: 2px 8px; border-radius: 10px; font-weight: 400; }
+.tc-icon { font-size: 12px; color: var(--text3); }
+.threecs-body { display: none; padding: 14px 16px; border-top: 0.5px solid var(--border); }
+.threecs-body.open { display: block; }
+.c-section { margin-bottom: 1.1rem; }
+.c-section:last-child { margin-bottom: 0; }
+.c-label { font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+.c-label.cl { color: var(--text-info); }
+.c-label.co { color: var(--text-warn); }
+.c-label.cd { color: var(--text-success); }
+.c-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+.c-dot.cl { background: var(--blue); }
+.c-dot.co { background: #ef9f27; }
+.c-dot.cd { background: var(--green); }
+.c-phrases { display: flex; flex-direction: column; gap: 6px; }
+.phrase { background: var(--bg2); border-radius: var(--r); padding: 9px 12px; font-size: 13px; color: var(--text); line-height: 1.45; border: 0.5px solid var(--border); font-style: italic; }
+.phrase.plain { font-style: normal; }
+.cheat-group { margin-bottom: 1.5rem; }
+.cheat-group-title { font-size: 12px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text3); margin-bottom: 10px; padding-bottom: 6px; border-bottom: 0.5px solid var(--border); }
+.cheat-row { display: grid; grid-template-columns: 155px 1fr; gap: 12px; padding: 7px 0; border-bottom: 0.5px solid var(--border); font-size: 13px; align-items: baseline; }
+.cheat-row:last-child { border-bottom: none; }
+.cheat-label { font-weight: 500; color: var(--text); }
+.cheat-code { font-family: 'SF Mono','Monaco','Consolas',monospace; color: var(--text2); font-size: 12px; }
+.ref-step { border: 0.5px solid var(--border); border-radius: var(--rl); margin-bottom: 1rem; overflow: hidden; }
+.ref-head { padding: 12px 16px; font-weight: 500; font-size: 14px; }
+.ref-head.cl { background: var(--bg-info); color: var(--text-info); }
+.ref-head.co { background: var(--bg-warn); color: var(--text-warn); }
+.ref-head.cd { background: var(--bg-success); color: var(--text-success); }
+.ref-body { padding: 12px 16px; }
+.ref-desc { font-size: 13px; color: var(--text2); margin-bottom: 10px; line-height: 1.5; }
+.ref-phrases { display: flex; flex-direction: column; gap: 5px; }
+.ref-phrase { font-size: 13px; font-style: italic; color: var(--text); background: var(--bg2); padding: 8px 12px; border-radius: var(--r); border: 0.5px solid var(--border); }
+.callout { font-size: 13px; color: var(--text2); background: var(--bg2); border-radius: var(--r); padding: 10px 12px; margin-top: 10px; border: 0.5px solid var(--border); line-height: 1.55; }
+.callout strong { color: var(--text); }
+@media (max-width: 700px) {
+  /* layout: stack vertically */
+  .layout { flex-direction: column; }
+
+  /* sidebar becomes a sticky horizontal tab bar at top */
+  .sidebar {
+    width: 100%;
+    height: auto;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    border-right: none;
+    border-bottom: 0.5px solid var(--border);
+    padding: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 0;
+    white-space: nowrap;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .sidebar::-webkit-scrollbar { display: none; }
+  .sidebar-logo { display: none; }
+  .nav-section { display: none; }
+  .nav-item {
+    flex-shrink: 0;
+    width: auto;
+    padding: 10px 14px;
+    border-radius: 0;
+    margin-bottom: 0;
+    font-size: 13px;
+    border-bottom: 2px solid transparent;
+    border-top: none;
+    border-left: none;
+    border-right: none;
+  }
+  .nav-item.active {
+    background: transparent;
+    border-bottom: 2px solid var(--blue);
+    color: var(--text-info);
+  }
+  .nav-item.active-static {
+    background: transparent;
+    border-bottom: 2px solid var(--text3);
+    color: var(--text);
+  }
+  .nav-count { display: none; }
+
+  /* main content */
+  .main { padding: 1rem; max-width: 100%; }
+  .page-title { font-size: 17px; }
+  .page-sub { font-size: 12px; }
+  .page-header { margin-bottom: 1rem; padding-bottom: 1rem; }
+
+  /* schema: horizontal scroll instead of stacking */
+  .schema-grid {
+    grid-template-columns: repeat(3, minmax(130px, 1fr));
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* question card */
+  .qcard { padding: 1rem; }
+  .q-text { font-size: 14px; }
+  .answer-box { font-size: 12px; min-height: 100px; }
+  .solution-block pre { font-size: 12px; }
+
+  /* buttons: touch-friendly */
+  .btn { padding: 9px 14px; font-size: 13px; }
+  .btn-next { padding: 10px 20px; }
+  .btn-row { gap: 6px; }
+
+  /* nav footer */
+  .nav-footer { margin-top: 1rem; gap: 8px; }
+
+  /* 3Cs panel */
+  .threecs-header { padding: 10px 12px; }
+  .threecs-body { padding: 12px; }
+  .phrase { font-size: 13px; }
+  .tc-tag { display: none; }
+
+  /* cheatsheet */
+  .cheat-row { grid-template-columns: 1fr; gap: 3px; padding: 8px 0; }
+  .cheat-code { font-size: 11px; }
+
+  /* 3Cs reference */
+  .ref-body { padding: 10px 12px; }
+  .ref-phrase { font-size: 13px; }
+}
+</style>
+</head>
+<body>
+<div class="layout">
+  <nav class="sidebar">
+    <div class="sidebar-logo">SQL Prep</div>
+    <div id="navItems"></div>
+  </nav>
+  <main class="main">
+    <div class="page-header">
+      <div class="page-title" id="mainTitle">Apartment List SQL interview prep</div>
+      <div class="page-sub" id="mainSub">15 questions across the real data model</div>
+    </div>
+    <div id="schemaBlock">
+      <div class="schema-grid">
+        <div class="schema-table">
+          <div class="schema-head">partners</div>
+          <div class="schema-field key">partner_id (PK)</div>
+          <div class="schema-field">partner_name</div>
+          <div class="schema-field">market</div>
+          <div class="schema-field">tier</div>
+          <div class="schema-field">joined_at</div>
+        </div>
+        <div class="schema-table">
+          <div class="schema-head">renters</div>
+          <div class="schema-field key">renter_id (PK)</div>
+          <div class="schema-field">partner_id (FK)</div>
+          <div class="schema-field">searched_at</div>
+          <div class="schema-field">applied_at</div>
+          <div class="schema-field">email</div>
+        </div>
+        <div class="schema-table">
+          <div class="schema-head">leases</div>
+          <div class="schema-field key">lease_id (PK)</div>
+          <div class="schema-field">renter_id (FK)</div>
+          <div class="schema-field">partner_id (FK)</div>
+          <div class="schema-field">signed_at</div>
+          <div class="schema-field">revenue</div>
+        </div>
+      </div>
+    </div>
+    <div class="progress-row" id="progressRow"></div>
+    <div id="questionArea"></div>
+    <div id="staticArea"></div>
+  </main>
+</div>
+
+<script>
+const topics = [
+  { name:"CASE WHEN", questions:[
+    { q:"Segment partners into tiers: 'High' (10+ leases), 'Mid' (5–9 leases), 'Low' (under 5 leases). Return partner_name and tier_label.", difficulty:"easy",
+      hint:"Use CASE WHEN inside SELECT after joining partners to leases and grouping by partner. LEFT JOIN keeps partners with zero leases.",
+      solution:`SELECT
+  p.partner_name,
+  COUNT(l.lease_id) AS total_leases,
+  CASE
+    WHEN COUNT(l.lease_id) >= 10 THEN 'High'
+    WHEN COUNT(l.lease_id) >= 5  THEN 'Mid'
+    ELSE 'Low'
+  END AS tier_label
+FROM partners p
+LEFT JOIN leases l ON p.partner_id = l.partner_id
+GROUP BY p.partner_id, p.partner_name
+ORDER BY total_leases DESC;`,
+      why:"CASE WHEN inside SELECT runs after GROUP BY aggregations complete. LEFT JOIN keeps partners with zero leases so they get the 'Low' label instead of dropping out entirely.",
+      clarify:["Can I just confirm what the grain of the partners table is — one row per partner?","Can I assume there are no duplicate partner_ids in the partners table?","Should partners with zero leases still appear in the output, or only those with at least one?"],
+      communicate:"I'll join partners to leases using a LEFT JOIN so partners with zero leases stay in the result. I'll GROUP BY partner to count leases per partner, then use CASE WHEN on that count to assign the tier label. My output should have partner_name, total_leases, and tier_label — does that match what you're expecting?",
+      code_note:"Use descriptive aliases like p for partners and l for leases. CASE WHEN goes inside SELECT, not WHERE."
+    },
+    { q:"Flag each lease as 'current_month', 'prior_month', or 'older' based on signed_at. Return lease_id, signed_at, and the period label.", difficulty:"easy",
+      hint:"DATE_TRUNC('month', signed_at) lets you compare months cleanly without worrying about the specific day.",
+      solution:`SELECT
+  lease_id,
+  signed_at,
+  CASE
+    WHEN DATE_TRUNC('month', signed_at) = DATE_TRUNC('month', CURRENT_DATE)
+      THEN 'current_month'
+    WHEN DATE_TRUNC('month', signed_at) = DATE_TRUNC('month', DATE_SUB(CURRENT_DATE, INTERVAL 1 MONTH))
+      THEN 'prior_month'
+    ELSE 'older'
+  END AS period_label
+FROM leases;`,
+      why:"DATE_TRUNC truncates to the first of the month, making month comparisons safe regardless of day. CURRENT_DATE and DATE_SUB are both BigQuery-compatible.",
+      clarify:["Can I confirm the grain here — one row per lease in the leases table?","Is signed_at a DATE or TIMESTAMP type? I want to make sure DATE_TRUNC handles it correctly.","Should leases with a NULL signed_at be included or excluded from the output?"],
+      communicate:"I'll use DATE_TRUNC on signed_at to normalize each date to the first of its month, then compare that against today's month and last month using CASE WHEN. No JOIN needed — this is a single table query. My output has three columns: lease_id, signed_at, and period_label.",
+      code_note:"No JOIN needed here. State that out loud — it shows you're thinking about query complexity and not over-engineering."
+    },
+    { q:"For each partner, return total revenue bucketed as: 'Premium' (>50000), 'Standard' (10000–50000), 'Entry' (below 10000). Use COALESCE to handle NULL revenue.", difficulty:"med",
+      hint:"Aggregate first with SUM(COALESCE(revenue, 0)), then CASE WHEN on the aggregated value.",
+      solution:`SELECT
+  p.partner_name,
+  SUM(COALESCE(l.revenue, 0)) AS total_revenue,
+  CASE
+    WHEN SUM(COALESCE(l.revenue, 0)) > 50000 THEN 'Premium'
+    WHEN SUM(COALESCE(l.revenue, 0)) >= 10000 THEN 'Standard'
+    ELSE 'Entry'
+  END AS revenue_tier
+FROM partners p
+LEFT JOIN leases l ON p.partner_id = l.partner_id
+GROUP BY p.partner_id, p.partner_name;`,
+      why:"COALESCE inside SUM prevents NULLs from silently zeroing out your aggregation. You can reference the full CASE WHEN on the aggregated column, or use a CTE to avoid repeating it.",
+      clarify:["Are there partners that may have no leases at all? Should they show up with revenue of zero?","Is revenue stored in dollars, or do I need to account for any unit conversion for the thresholds?","Just confirming — the grain of leases is one row per lease, right?"],
+      communicate:"I'll LEFT JOIN partners to leases to keep partners with no revenue. I'll SUM revenue using COALESCE to treat NULLs as zero. Then I'll apply CASE WHEN on that aggregated total to assign the tier. Output has partner_name, total_revenue, and revenue_tier.",
+      code_note:"Consider using a CTE to calculate total_revenue first, then reference it once in CASE WHEN — cleaner than repeating SUM(COALESCE(...)) twice."
+    }
+  ]},
+  { name:"Window functions", questions:[
+    { q:"Rank partners by total lease count within each market. Return partner_name, market, total_leases, and their rank within that market.", difficulty:"med",
+      hint:"RANK() OVER (PARTITION BY market ORDER BY total_leases DESC). Build the counts in a CTE first.",
+      solution:`WITH partner_counts AS (
+  SELECT
+    p.partner_id,
+    p.partner_name,
+    p.market,
+    COUNT(l.lease_id) AS total_leases
+  FROM partners p
+  LEFT JOIN leases l ON p.partner_id = l.partner_id
+  GROUP BY p.partner_id, p.partner_name, p.market
+)
+SELECT
+  partner_name,
+  market,
+  total_leases,
+  RANK() OVER (PARTITION BY market ORDER BY total_leases DESC) AS market_rank
+FROM partner_counts;`,
+      why:"PARTITION BY restarts the ranking for each market. RANK() gives ties the same rank with gaps after. Use ROW_NUMBER() if you need exactly one row per rank position.",
+      clarify:["Can a partner belong to multiple markets, or is market a single value per partner?","How should ties be handled — should partners with the same lease count share a rank?","Just confirming the grain of partners — one row per partner, right?"],
+      communicate:"I'll use a CTE to first aggregate total leases per partner. Then in the outer query I'll apply RANK() with PARTITION BY market, ordered by total_leases descending. My output will have partner_name, market, total_leases, and market_rank.",
+      code_note:"Always build the aggregation in a CTE before applying window functions — you can't reference an aggregate in the same SELECT level as a window function."
+    },
+    { q:"For each partner, return their top 1 renter by number of searches. Use a window function to find the most active renter per partner.", difficulty:"hard",
+      hint:"ROW_NUMBER() OVER (PARTITION BY partner_id ORDER BY search_count DESC) then filter WHERE rn = 1.",
+      solution:`WITH renter_activity AS (
+  SELECT
+    partner_id,
+    renter_id,
+    COUNT(*) AS search_count
+  FROM renters
+  WHERE searched_at IS NOT NULL
+  GROUP BY partner_id, renter_id
+),
+ranked AS (
+  SELECT
+    *,
+    ROW_NUMBER() OVER (
+      PARTITION BY partner_id
+      ORDER BY search_count DESC
+    ) AS rn
+  FROM renter_activity
+)
+SELECT partner_id, renter_id, search_count
+FROM ranked
+WHERE rn = 1;`,
+      why:"ROW_NUMBER guarantees exactly one row per partner even with ties. RANK() would return multiple rows when counts are equal — use ROW_NUMBER when you need exactly one result per group.",
+      clarify:["What's the grain of the renters table — one row per renter, or one row per search event?","If two renters tie on search count for the same partner, does it matter which one we return?","Should renters with a NULL searched_at be excluded from the count?"],
+      communicate:"I'll use two CTEs. The first aggregates search counts per renter per partner, excluding NULLs. The second applies ROW_NUMBER partitioned by partner, ordered by search count descending. Then I filter to rn = 1 in the outer query to get exactly one top renter per partner.",
+      code_note:"Be ready to explain ROW_NUMBER vs RANK out loud: ROW_NUMBER always gives unique values, RANK allows ties with gaps. That's a common follow-up."
+    },
+    { q:"Calculate each partner's running total of revenue ordered by signed_at. Return partner_id, signed_at, revenue, and cumulative_revenue.", difficulty:"hard",
+      hint:"SUM(revenue) OVER (PARTITION BY partner_id ORDER BY signed_at ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)",
+      solution:`SELECT
+  partner_id,
+  signed_at,
+  COALESCE(revenue, 0) AS revenue,
+  SUM(COALESCE(revenue, 0)) OVER (
+    PARTITION BY partner_id
+    ORDER BY signed_at
+    ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+  ) AS cumulative_revenue
+FROM leases
+ORDER BY partner_id, signed_at;`,
+      why:"ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW is the explicit running total frame. BigQuery supports this. COALESCE prevents NULL revenue from breaking the cumulative sum.",
+      clarify:["Is signed_at a DATE or TIMESTAMP? This affects how I sort the window.","Should leases with NULL revenue be treated as zero or excluded entirely?","Just confirming — one row per lease in the leases table?"],
+      communicate:"I'll use a window function — SUM with PARTITION BY partner_id ordered by signed_at. I'll specify the ROWS frame explicitly: UNBOUNDED PRECEDING to CURRENT ROW. I'll wrap revenue in COALESCE to handle NULLs. Output has partner_id, signed_at, revenue, and cumulative_revenue.",
+      code_note:"Stating the frame window out loud shows advanced fluency. Even if not required, saying 'ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW' demonstrates you understand how window frames actually work."
+    }
+  ]},
+  { name:"DATE functions", questions:[
+    { q:"Count leases signed per month for the last 6 months. Return month and lease_count, sorted oldest to newest.", difficulty:"easy",
+      hint:"DATE_TRUNC('month', signed_at) then GROUP BY 1. Filter with WHERE signed_at >= DATE_SUB(CURRENT_DATE, INTERVAL 6 MONTH).",
+      solution:`SELECT
+  DATE_TRUNC('month', signed_at) AS month,
+  COUNT(lease_id) AS lease_count
+FROM leases
+WHERE signed_at >= DATE_SUB(CURRENT_DATE, INTERVAL 6 MONTH)
+GROUP BY 1
+ORDER BY 1 ASC;`,
+      why:"DATE_TRUNC groups all days in a month to one value for clean aggregation. DATE_SUB with INTERVAL is the BigQuery standard for dynamic date ranges.",
+      clarify:["Does 'last 6 months' mean the last 6 calendar months, or the last 180 days from today?","Should months with zero leases still appear in the output, or only months that had at least one?","Is signed_at a DATE or TIMESTAMP?"],
+      communicate:"I'll filter the leases table to the last 6 months using DATE_SUB. Then I'll truncate signed_at to month level with DATE_TRUNC and GROUP BY that value to count leases per month. Output has two columns: month and lease_count, sorted ascending.",
+      code_note:"GROUP BY 1 is clean shorthand that references the first SELECT column. Interviewers recognize it as good practice — no need to repeat the full DATE_TRUNC expression."
+    },
+    { q:"Show month-over-month lease counts in a single row per partner: current month vs prior month. Return partner_id, current_month_leases, prior_month_leases.", difficulty:"hard",
+      hint:"Use conditional aggregation: SUM(CASE WHEN DATE_TRUNC matches current month THEN 1 ELSE 0 END). One expression per period.",
+      solution:`SELECT
+  partner_id,
+  SUM(CASE
+    WHEN DATE_TRUNC('month', signed_at) = DATE_TRUNC('month', CURRENT_DATE)
+    THEN 1 ELSE 0
+  END) AS current_month_leases,
+  SUM(CASE
+    WHEN DATE_TRUNC('month', signed_at) = DATE_TRUNC('month', DATE_SUB(CURRENT_DATE, INTERVAL 1 MONTH))
+    THEN 1 ELSE 0
+  END) AS prior_month_leases
+FROM leases
+GROUP BY partner_id;`,
+      why:"Conditional aggregation (SUM + CASE WHEN) pivots time periods into columns in one pass. This is the most common period-over-period pattern in BA interviews. No self-join required.",
+      clarify:["Should the output include all partners, or only those with leases in at least one of the two months?","Is 'current month' the calendar month to date, or the last fully completed month?","Should I exclude leases with a NULL signed_at?"],
+      communicate:"I'll use conditional aggregation — one SUM CASE WHEN for current month and one for prior month, comparing DATE_TRUNC of signed_at against each target month. All in a single GROUP BY, no self-join needed. Output has partner_id, current_month_leases, and prior_month_leases.",
+      code_note:"Mention explicitly that you're avoiding a self-join here — it's more readable and more efficient. That kind of architectural comment stands out."
+    }
+  ]},
+  { name:"Funnel analysis", questions:[
+    { q:"Calculate conversion rate from search to application for each partner. Return partner_id, total_searchers, total_appliers, and conversion_rate as a percentage.", difficulty:"med",
+      hint:"COUNT(applied_at) ignores NULLs naturally — no CASE WHEN needed. Use NULLIF to avoid divide-by-zero.",
+      solution:`SELECT
+  partner_id,
+  COUNT(renter_id) AS total_searchers,
+  COUNT(applied_at) AS total_appliers,
+  ROUND(
+    COUNT(applied_at) * 100.0 / NULLIF(COUNT(renter_id), 0),
+    2
+  ) AS conversion_rate_pct
+FROM renters
+GROUP BY partner_id
+ORDER BY conversion_rate_pct DESC;`,
+      why:"COUNT(applied_at) only counts non-NULL values, naturally excluding renters who never applied. NULLIF prevents divide-by-zero. ROUND keeps output clean.",
+      clarify:["Can I confirm the grain — one row per renter in this table?","Does every renter have a searched_at value, or can that also be NULL?","Should renters where both fields are NULL be included or excluded?"],
+      communicate:"I'll query the renters table and GROUP BY partner. COUNT(renter_id) gives total searchers. COUNT(applied_at) naturally skips NULLs so it gives me only appliers. I'll divide with NULLIF to prevent divide-by-zero and wrap in ROUND. Output has partner_id, total_searchers, total_appliers, and conversion_rate_pct.",
+      code_note:"Explaining why COUNT(applied_at) works without a CASE WHEN shows you understand NULL behavior in SQL. That's a specific thing interviewers check for."
+    },
+    { q:"Find renters who searched but never applied. Return renter_id and searched_at.", difficulty:"easy",
+      hint:"Filter WHERE searched_at IS NOT NULL AND applied_at IS NULL.",
+      solution:`SELECT
+  renter_id,
+  searched_at
+FROM renters
+WHERE searched_at IS NOT NULL
+  AND applied_at IS NULL;`,
+      why:"Simple NULL check on applied_at. This is the 'dropped out of funnel' pattern. In a more complex schema you'd use LEFT JOIN + IS NULL across two tables.",
+      clarify:["Can I confirm that a non-NULL searched_at means they searched, and a NULL applied_at means they never applied?","Is one row per renter in this table, or could a renter appear multiple times?"],
+      communicate:"I'll filter the renters table where searched_at is not null — meaning they searched — and applied_at is null — meaning they never applied. Simple WHERE clause, single table, no join needed. Output is renter_id and searched_at.",
+      code_note:"State your logic out loud even on easy questions. It shows you're reasoning through it, not just guessing."
+    },
+    { q:"Full funnel by partner: show count of renters who searched, applied, and signed a lease, plus conversion rates at each stage.", difficulty:"hard",
+      hint:"JOIN renters to leases with two LEFT JOINs. Use COUNT DISTINCT at each stage to prevent double-counting across joins.",
+      solution:`SELECT
+  p.partner_id,
+  p.partner_name,
+  COUNT(DISTINCT r.renter_id) AS searched,
+  COUNT(DISTINCT CASE WHEN r.applied_at IS NOT NULL THEN r.renter_id END) AS applied,
+  COUNT(DISTINCT l.renter_id) AS signed_lease,
+  ROUND(COUNT(DISTINCT CASE WHEN r.applied_at IS NOT NULL THEN r.renter_id END) * 100.0
+    / NULLIF(COUNT(DISTINCT r.renter_id), 0), 1) AS search_to_apply_pct,
+  ROUND(COUNT(DISTINCT l.renter_id) * 100.0
+    / NULLIF(COUNT(DISTINCT CASE WHEN r.applied_at IS NOT NULL THEN r.renter_id END), 0), 1) AS apply_to_lease_pct
+FROM partners p
+LEFT JOIN renters r ON p.partner_id = r.partner_id
+LEFT JOIN leases l ON r.renter_id = l.renter_id
+GROUP BY p.partner_id, p.partner_name
+ORDER BY searched DESC;`,
+      why:"COUNT DISTINCT prevents double-counting across joins. Two LEFT JOINs let partners with zero activity still appear. This is the full pay-per-lease funnel Apartment List would actually monitor for partner health.",
+      clarify:["Can a renter belong to more than one partner, or is it always one partner per renter?","Should partners with zero activity still show up in the output?","Is the funnel strictly sequential — does a renter have to apply before they can sign a lease in this schema?"],
+      communicate:"I'll use two LEFT JOINs — partners to renters, then renters to leases — so partners with zero activity still appear. I'll use COUNT DISTINCT at each stage to prevent double-counting from the join multiplications. I'll compute both conversion rates with NULLIF guards. Output has partner_id, partner_name, three funnel counts, and two conversion rate columns.",
+      code_note:"Catching the double-count risk from multiple joins without being prompted is exactly what separates passing from passing with flying colors. Mention it proactively."
+    }
+  ]},
+  { name:"Data quality", questions:[
+    { q:"Find duplicate renter records where the same email appears more than once. Return email and the count.", difficulty:"easy",
+      hint:"GROUP BY email HAVING COUNT(*) > 1.",
+      solution:`SELECT
+  email,
+  COUNT(*) AS duplicate_count
+FROM renters
+GROUP BY email
+HAVING COUNT(*) > 1
+ORDER BY duplicate_count DESC;`,
+      why:"HAVING filters on aggregated values, which WHERE cannot do. This is the standard duplicate detection pattern.",
+      clarify:["Can I confirm this table is supposed to have one row per renter — meaning email should be unique?","Should NULL emails be included in this check, or flagged separately?"],
+      communicate:"I'll GROUP BY email and use HAVING COUNT > 1 to surface emails appearing more than once. I need HAVING here because WHERE can't filter on aggregate values. Output has email and duplicate_count, ordered by worst offenders first.",
+      code_note:"HAVING vs WHERE is a classic follow-up. One sentence ready: WHERE filters rows before aggregation, HAVING filters after. Have it ready."
+    },
+    { q:"Find leases that reference a partner_id that doesn't exist in the partners table (orphaned records).", difficulty:"med",
+      hint:"LEFT JOIN partners ON partner_id, then WHERE partners.partner_id IS NULL.",
+      solution:`SELECT
+  l.lease_id,
+  l.partner_id,
+  l.signed_at
+FROM leases l
+LEFT JOIN partners p ON l.partner_id = p.partner_id
+WHERE p.partner_id IS NULL;`,
+      why:"LEFT JOIN + WHERE right-side IS NULL is the classic orphan-record pattern. More efficient than NOT IN with large tables.",
+      clarify:["Just to confirm — every lease should have a valid partner_id that exists in partners, right?","Are we looking for NULLs in the partner_id column of leases, or partner_ids that don't have a match in partners? I want to make sure I'm solving the right thing."],
+      communicate:"I'll LEFT JOIN leases to partners on partner_id. Any lease with no matching partner will have NULL in the partners columns after the join. I filter WHERE p.partner_id IS NULL to surface exactly those orphaned rows. Output has lease_id, partner_id, and signed_at.",
+      code_note:"LEFT JOIN + IS NULL is preferred over NOT IN — better performance and handles NULLs correctly. Mention that if they ask why you chose this approach."
+    },
+    { q:"Audit the renters table: for each partner, show count of renters missing searched_at, missing applied_at, and missing either field.", difficulty:"hard",
+      hint:"SUM(CASE WHEN col IS NULL THEN 1 ELSE 0 END) for each field. ORDER BY total nulls descending.",
+      solution:`SELECT
+  partner_id,
+  COUNT(*) AS total_renters,
+  SUM(CASE WHEN searched_at IS NULL THEN 1 ELSE 0 END) AS missing_search,
+  SUM(CASE WHEN applied_at IS NULL THEN 1 ELSE 0 END) AS missing_apply,
+  SUM(CASE WHEN searched_at IS NULL OR applied_at IS NULL THEN 1 ELSE 0 END) AS any_null
+FROM renters
+GROUP BY partner_id
+ORDER BY any_null DESC;`,
+      why:"Conditional SUM is cleaner than multiple COUNT + FILTER for multi-field NULL audits. ORDER BY any_null DESC surfaces the worst data quality partners first.",
+      clarify:["Should the output include partners with no data quality issues, or just those with at least one null?","Are we treating NULL and empty string the same, or only checking for actual NULLs?","Confirming the grain — one row per renter?"],
+      communicate:"I'll GROUP BY partner and use conditional SUM CASE WHEN for each field I'm auditing — one for missing searched_at, one for missing applied_at, and one for any null in either. I'll order by any_null descending so the partners with the most data quality issues surface first. This is the kind of output I'd share with a data engineering team or a partner success manager to prioritize cleanup.",
+      code_note:"Framing the output as a report — 'this is what I'd share with a partner success manager' — shows business instinct. Use that framing out loud."
+    }
+  ]},
+  { name:"Combined", questions:[
+    { q:"Using a CTE and window function: find the top 2 partners per market by lease revenue this month. Label them 'Top Partner' vs 'Runner Up' using CASE WHEN.", difficulty:"hard",
+      hint:"CTE aggregates monthly revenue, RANK() OVER (PARTITION BY market) ranks them, outer query filters rank <= 2 and adds CASE WHEN labels.",
+      solution:`WITH monthly_revenue AS (
+  SELECT
+    p.partner_id,
+    p.partner_name,
+    p.market,
+    SUM(COALESCE(l.revenue, 0)) AS total_revenue
+  FROM partners p
+  LEFT JOIN leases l
+    ON p.partner_id = l.partner_id
+    AND DATE_TRUNC('month', l.signed_at) = DATE_TRUNC('month', CURRENT_DATE)
+  GROUP BY p.partner_id, p.partner_name, p.market
+),
+ranked AS (
+  SELECT
+    *,
+    RANK() OVER (PARTITION BY market ORDER BY total_revenue DESC) AS mkt_rank
+  FROM monthly_revenue
+)
+SELECT
+  partner_name,
+  market,
+  total_revenue,
+  mkt_rank,
+  CASE mkt_rank
+    WHEN 1 THEN 'Top Partner'
+    WHEN 2 THEN 'Runner Up'
+  END AS label
+FROM ranked
+WHERE mkt_rank <= 2
+ORDER BY market, mkt_rank;`,
+      why:"This combines CTE, window function, DATE filter, COALESCE, and CASE WHEN in one query. CTE keeps logic readable. RANK + PARTITION BY handles per-market ranking. CASE WHEN on the rank value adds business labels. This is the synthesis question that closes a round.",
+      clarify:["Can I confirm a partner belongs to only one market?","For 'this month' — should I use current calendar month to date, or the last fully completed month?","If two partners tie on revenue in a market, should both show as 'Top Partner', or should ties be broken somehow?"],
+      communicate:"I'll use two CTEs. The first aggregates revenue per partner for the current month using a date filter in the JOIN condition. The second applies RANK partitioned by market ordered by revenue descending. The outer query filters to rank 1 and 2, then adds the labels with CASE WHEN. Output has partner_name, market, total_revenue, mkt_rank, and label.",
+      code_note:"Walk through each CTE as a separate logical step before jumping to the outer query. Naming CTEs clearly — monthly_revenue, ranked — lets the interviewer follow your thinking in real time."
+    },
+    { q:"Month-over-month change: for each partner, calculate % change in lease count from last month to this month. Return only partners where this month is lower than last month.", difficulty:"hard",
+      hint:"Conditional aggregation for each period in a CTE, then compute delta in outer query. WHERE current_month < prior_month filters declining partners.",
+      solution:`WITH mom AS (
+  SELECT
+    partner_id,
+    SUM(CASE
+      WHEN DATE_TRUNC('month', signed_at) = DATE_TRUNC('month', CURRENT_DATE)
+      THEN 1 ELSE 0
+    END) AS current_month,
+    SUM(CASE
+      WHEN DATE_TRUNC('month', signed_at) = DATE_TRUNC('month', DATE_SUB(CURRENT_DATE, INTERVAL 1 MONTH))
+      THEN 1 ELSE 0
+    END) AS prior_month
+  FROM leases
+  GROUP BY partner_id
+)
+SELECT
+  partner_id,
+  current_month,
+  prior_month,
+  ROUND(
+    (current_month - prior_month) * 100.0 / NULLIF(prior_month, 0),
+    1
+  ) AS pct_change
+FROM mom
+WHERE current_month < prior_month
+ORDER BY pct_change ASC;`,
+      why:"NULLIF(prior_month, 0) prevents divide-by-zero when a partner had no leases last month. WHERE current < prior filters to declining partners. ORDER BY pct_change ASC shows worst declines first.",
+      clarify:["Should I include partners with zero leases last month? That's a divide-by-zero situation — just want to confirm how you want to handle it.","Should partners with zero leases this month show as a 100% decline or be excluded?"],
+      communicate:"I'll use a CTE with conditional aggregation to get current and prior month lease counts per partner in one pass. In the outer query I'll calculate the percentage change using NULLIF to guard against divide-by-zero for partners with no prior month leases. Then I filter WHERE current is less than prior to show only declining partners, ordered by pct_change ascending so the worst are first.",
+      code_note:"Mention the NULLIF guard proactively — don't wait to be asked. Say: 'I'm using NULLIF here to prevent a divide-by-zero error in case a partner had no leases last month.' Defensive coding instinct is a signal."
+    }
+  ]}
+];
+
+const CHEAT = "cheat";
+const REFS = "refs";
+let currentTopic = 0;
+let currentQ = 0;
+let completed = {};
+
+function renderNav() {
+  const c = document.getElementById('navItems');
+  let h = '<div class="nav-section">Practice</div>';
+  topics.forEach((t,i) => {
+    const act = (typeof currentTopic === 'number' && i === currentTopic) ? 'active' : '';
+    h += `<button class="nav-item ${act}" onclick="setTopic(${i})">${t.name}<span class="nav-count">${t.questions.length}</span></button>`;
+  });
+  h += '<div class="nav-section" style="margin-top:1.5rem;">Reference</div>';
+  h += `<button class="nav-item ${currentTopic===CHEAT?'active-static':''}" onclick="setStatic('${CHEAT}')">Syntax cheatsheet</button>`;
+  h += `<button class="nav-item ${currentTopic===REFS?'active-static':''}" onclick="setStatic('${REFS}')">3Cs framework</button>`;
+  c.innerHTML = h;
+}
+
+function setStatic(id) {
+  currentTopic = id;
+  renderNav();
+  document.getElementById('progressRow').innerHTML = '';
+  document.getElementById('questionArea').innerHTML = '';
+  document.getElementById('schemaBlock').style.display = 'none';
+  const area = document.getElementById('staticArea');
+  if(id === CHEAT) {
+    document.getElementById('mainTitle').textContent = 'Syntax cheatsheet';
+    document.getElementById('mainSub').textContent = 'Quick reference for every pattern in this prep set';
+    area.innerHTML = buildCheatsheet();
+  } else {
+    document.getElementById('mainTitle').textContent = '3Cs interview framework';
+    document.getElementById('mainSub').textContent = 'Clarify, Communicate, Code — what to say at every step';
+    area.innerHTML = buildRefs();
+  }
+}
+
+function setTopic(idx) {
+  currentTopic = idx; currentQ = 0;
+  document.getElementById('schemaBlock').style.display = '';
+  document.getElementById('staticArea').innerHTML = '';
+  document.getElementById('mainTitle').textContent = 'Apartment List SQL interview prep';
+  document.getElementById('mainSub').textContent = '15 questions across the real data model';
+  renderNav();
+  renderQuestion();
+}
+
+function renderProgress() {
+  if(typeof currentTopic !== 'number') return;
+  const qs = topics[currentTopic].questions;
+  document.getElementById('progressRow').innerHTML = qs.map((_,i) => {
+    const k = `${currentTopic}-${i}`;
+    return `<div class="prog-dot${completed[k]?' done':i===currentQ?' active':''}"></div>`;
+  }).join('');
+}
+
+function renderQuestion() {
+  if(typeof currentTopic !== 'number') return;
+  const q = topics[currentTopic].questions[currentQ];
+  const total = topics[currentTopic].questions.length;
+  const bmap = {easy:'b-easy',med:'b-med',hard:'b-hard'};
+  const lmap = {easy:'easy',med:'medium',hard:'hard'};
+  const isDone = !!completed[`${currentTopic}-${currentQ}`];
+  const clarifyHTML = q.clarify.map(p=>`<div class="phrase">"${p}"</div>`).join('');
+  document.getElementById('questionArea').innerHTML = `
+    <div class="qcard">
+      <div class="q-label">${topics[currentTopic].name}<span class="badge ${bmap[q.difficulty]}">${lmap[q.difficulty]}</span></div>
+      <div class="q-text">${q.q}</div>
+      <div class="hint-box" id="hint">${q.hint}</div>
+      <textarea class="answer-box" id="answer" placeholder="Write your SQL here..."></textarea>
+      <div class="solution-block" id="sol">
+        <pre>${q.solution}</pre>
+        <div class="sol-why"><strong>Why this works:</strong> ${q.why}</div>
+      </div>
+      <div class="btn-row">
+        <button class="btn" onclick="toggleHint(this)">Show hint</button>
+        <button class="btn" onclick="toggleSol(this)">Show solution</button>
+        <button class="btn ${isDone?'done-btn':''}" id="doneBtn" onclick="markDone(this)" ${isDone?'disabled':''}>${isDone?'Completed':'Mark complete'}</button>
+      </div>
+    </div>
+    <div class="threecs-panel">
+      <button class="threecs-header" onclick="toggleTC()">
+        <span class="threecs-title">3Cs: what to say out loud<span class="tc-tag">speak it, don't skip it</span></span>
+        <span class="tc-icon" id="tcIcon">show</span>
+      </button>
+      <div class="threecs-body" id="tcBody">
+        <div class="c-section">
+          <div class="c-label cl"><div class="c-dot cl"></div>1. Clarify — ask before you touch the keyboard</div>
+          <div class="c-phrases">${clarifyHTML}</div>
+        </div>
+        <div class="c-section">
+          <div class="c-label co"><div class="c-dot co"></div>2. Communicate — say this before writing SQL</div>
+          <div class="c-phrases"><div class="phrase">"${q.communicate}"</div></div>
+        </div>
+        <div class="c-section">
+          <div class="c-label cd"><div class="c-dot cd"></div>3. Code — best practice note for this question</div>
+          <div class="c-phrases"><div class="phrase plain">${q.code_note}</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="nav-footer">
+      <button class="btn" onclick="prevQ()" ${currentQ===0?'disabled':''}>Previous</button>
+      <span class="nav-counter">Question ${currentQ+1} of ${total}</span>
+      <button class="btn-next" onclick="nextQ()" ${currentQ===total-1?'disabled':''}>Next</button>
+    </div>`;
+  renderProgress();
+}
+
+function toggleHint(btn){const h=document.getElementById('hint');const o=h.classList.toggle('open');btn.textContent=o?'Hide hint':'Show hint';}
+function toggleSol(btn){const s=document.getElementById('sol');const o=s.classList.toggle('open');btn.textContent=o?'Hide solution':'Show solution';}
+function toggleTC(){const b=document.getElementById('tcBody');const o=b.classList.toggle('open');document.getElementById('tcIcon').textContent=o?'hide':'show';}
+function markDone(btn){completed[`${currentTopic}-${currentQ}`]=true;btn.textContent='Completed';btn.classList.add('done-btn');btn.disabled=true;renderProgress();}
+function nextQ(){if(currentQ<topics[currentTopic].questions.length-1){currentQ++;renderQuestion();}}
+function prevQ(){if(currentQ>0){currentQ--;renderQuestion();}}
+
+function buildCheatsheet(){return`<div>
+  <div class="cheat-group"><div class="cheat-group-title">CASE WHEN</div>
+    <div class="cheat-row"><div class="cheat-label">Basic</div><div class="cheat-code">CASE WHEN cond THEN val ELSE other END</div></div>
+    <div class="cheat-row"><div class="cheat-label">In aggregation</div><div class="cheat-code">SUM(CASE WHEN cond THEN 1 ELSE 0 END)</div></div>
+    <div class="cheat-row"><div class="cheat-label">On a value</div><div class="cheat-code">CASE col WHEN 1 THEN 'Top' WHEN 2 THEN 'Runner Up' END</div></div>
+  </div>
+  <div class="cheat-group"><div class="cheat-group-title">Window functions</div>
+    <div class="cheat-row"><div class="cheat-label">RANK</div><div class="cheat-code">RANK() OVER (PARTITION BY x ORDER BY y DESC)</div></div>
+    <div class="cheat-row"><div class="cheat-label">ROW_NUMBER</div><div class="cheat-code">ROW_NUMBER() OVER (PARTITION BY x ORDER BY y)</div></div>
+    <div class="cheat-row"><div class="cheat-label">Running total</div><div class="cheat-code">SUM(val) OVER (PARTITION BY x ORDER BY date ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)</div></div>
+    <div class="cheat-row"><div class="cheat-label">RANK vs ROW_NUMBER</div><div class="cheat-code">RANK allows ties with gaps; ROW_NUMBER always unique</div></div>
+  </div>
+  <div class="cheat-group"><div class="cheat-group-title">DATE functions (BigQuery)</div>
+    <div class="cheat-row"><div class="cheat-label">Truncate to month</div><div class="cheat-code">DATE_TRUNC('month', date_col)</div></div>
+    <div class="cheat-row"><div class="cheat-label">Subtract interval</div><div class="cheat-code">DATE_SUB(CURRENT_DATE, INTERVAL 1 MONTH)</div></div>
+    <div class="cheat-row"><div class="cheat-label">Current date</div><div class="cheat-code">CURRENT_DATE</div></div>
+    <div class="cheat-row"><div class="cheat-label">Period compare</div><div class="cheat-code">DATE_TRUNC('month', col) = DATE_TRUNC('month', CURRENT_DATE)</div></div>
+  </div>
+  <div class="cheat-group"><div class="cheat-group-title">NULLs and aggregation</div>
+    <div class="cheat-row"><div class="cheat-label">NULL in SUM</div><div class="cheat-code">SUM(COALESCE(revenue, 0))</div></div>
+    <div class="cheat-row"><div class="cheat-label">Divide-by-zero</div><div class="cheat-code">val / NULLIF(denominator, 0)</div></div>
+    <div class="cheat-row"><div class="cheat-label">COUNT vs COUNT(*)</div><div class="cheat-code">COUNT(col) skips NULLs; COUNT(*) counts all rows</div></div>
+    <div class="cheat-row"><div class="cheat-label">COUNT DISTINCT</div><div class="cheat-code">COUNT(DISTINCT renter_id)</div></div>
+  </div>
+  <div class="cheat-group"><div class="cheat-group-title">Data quality patterns</div>
+    <div class="cheat-row"><div class="cheat-label">Duplicates</div><div class="cheat-code">GROUP BY col HAVING COUNT(*) > 1</div></div>
+    <div class="cheat-row"><div class="cheat-label">Orphaned rows</div><div class="cheat-code">LEFT JOIN b ON a.id = b.id WHERE b.id IS NULL</div></div>
+    <div class="cheat-row"><div class="cheat-label">NULL audit</div><div class="cheat-code">SUM(CASE WHEN col IS NULL THEN 1 ELSE 0 END)</div></div>
+  </div>
+  <div class="cheat-group"><div class="cheat-group-title">Best practices</div>
+    <div class="cheat-row"><div class="cheat-label">Use CTEs</div><div class="cheat-code">WITH cte AS (...) SELECT ... FROM cte — prefer over subqueries</div></div>
+    <div class="cheat-row"><div class="cheat-label">Descriptive aliases</div><div class="cheat-code">FROM partners p, FROM leases l — not a, b, c</div></div>
+    <div class="cheat-row"><div class="cheat-label">Capitalize keywords</div><div class="cheat-code">SELECT, FROM, WHERE, GROUP BY, ORDER BY</div></div>
+    <div class="cheat-row"><div class="cheat-label">Indent subclauses</div><div class="cheat-code">Two spaces under each clause for readability</div></div>
+  </div>
+</div>`;}
+
+function buildRefs(){return`<div>
+  <div class="ref-step">
+    <div class="ref-head cl">1. Clarify — ask before you touch the keyboard</div>
+    <div class="ref-body">
+      <div class="ref-desc">Ask about the data, the intended output, and any ambiguous definitions. This shows analytical thinking and buys you time to reason through the problem before coding.</div>
+      <div class="ref-phrases">
+        <div class="ref-phrase">"Can I just confirm what the grain of this table is — meaning one row per what, before I start?"</div>
+        <div class="ref-phrase">"Can I assume there are no duplicates in this dataset?"</div>
+        <div class="ref-phrase">"In terms of the output — are you looking for a count grouped by X and Y?"</div>
+        <div class="ref-phrase">"Just to clarify the definition of [metric] — does that mean X or Y?"</div>
+        <div class="ref-phrase">"Should rows with NULL values in this column be included or excluded?"</div>
+        <div class="ref-phrase">"I'm most familiar with BigQuery SQL — just flagging in case any syntax looks slightly different."</div>
+      </div>
+      <div class="callout"><strong>What they're watching for:</strong> That you don't just dive in. Asking about grain, NULLs, and output format signals that you think like an analyst, not just a coder.</div>
+    </div>
+  </div>
+  <div class="ref-step">
+    <div class="ref-head co">2. Communicate — explain your logic before writing a single line</div>
+    <div class="ref-body">
+      <div class="ref-desc">Say out loud how you'd translate the question into SQL, in plain English. Name the tables, the joins, the aggregations, and what the output columns will be. This gives you a chance to course-correct before writing anything.</div>
+      <div class="ref-phrases">
+        <div class="ref-phrase">"I'm going to join [table A] to [table B] on [key], then GROUP BY [column] to aggregate [metric]."</div>
+        <div class="ref-phrase">"I'll use a LEFT JOIN so that [partners] with no [leases] still appear in the output."</div>
+        <div class="ref-phrase">"I'll use a CTE to first calculate [X], then apply the window function in the outer query."</div>
+        <div class="ref-phrase">"My output should have [N] columns: [column 1], [column 2], and [column 3] — does that match what you're expecting?"</div>
+        <div class="ref-phrase">"I'll use COALESCE here to treat NULLs as zero so they don't drop out of the aggregation."</div>
+        <div class="ref-phrase">"I'll use NULLIF in the denominator to guard against divide-by-zero."</div>
+      </div>
+      <div class="callout"><strong>What they're watching for:</strong> Communication along two dimensions — the logic (what clauses you need and why) and the output (what comes back and in what shape). Confirming with the interviewer before coding shows professional instinct.</div>
+    </div>
+  </div>
+  <div class="ref-step">
+    <div class="ref-head cd">3. Code — write with best practices, then summarize when done</div>
+    <div class="ref-body">
+      <div class="ref-desc">Write your SQL following the structure you communicated. When done, give a quick summary and ask if there's anything else to consider.</div>
+      <div class="ref-phrases">
+        <div class="ref-phrase">"I prefer CTEs over subqueries because the logic reads chronologically and is easier to follow."</div>
+        <div class="ref-phrase">"I forgot — in DATEDIFF, is it start date or end date that comes first? Just that one piece of syntax."</div>
+        <div class="ref-phrase">"OK, I think I've got it — my query returns [output]. Is there anything else I should consider or any edge case I might have missed?"</div>
+      </div>
+      <div class="callout"><strong>Best practices checklist:</strong> Capitalize SQL keywords. Indent subclauses. Use descriptive table aliases. Use CTEs not subqueries. Ask for specific help if stuck — never go silent.</div>
+      <div class="callout" style="margin-top:8px;"><strong>What passing looks like:</strong> Going through all 3Cs, making a few small errors, getting answers right or close with minimal help. Passing with flying colors means no syntax help needed and all answers correct — only 5–10% of candidates hit that bar. Aim for solid, not perfect.</div>
+    </div>
+  </div>
+</div>`;}
+
+renderNav();
+renderQuestion();
+</script>
+</body>
+</html>
